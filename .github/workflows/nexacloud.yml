@@ -60,7 +60,7 @@ jobs:
           code=0
           for attempt in $(seq 1 2); do
             OIDC=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://app.nexaclouds.online" | jq -r .value)
-            code=$(curl -sS -o "$RUNNER_TEMP/nc-deploy.json" -w '%{http_code}' -X POST "https://app.nexaclouds.online/api/deploy/quiet-notes/server?image=1" -H "Authorization: Bearer $OIDC") || true
+            code=$(curl -sS --connect-timeout 15 --max-time 90 -o "$RUNNER_TEMP/nc-deploy.json" -w '%{http_code}' -X POST "https://app.nexaclouds.online/api/deploy/quiet-notes/server?image=1" -H "Authorization: Bearer $OIDC") || true
             res=$(cat "$RUNNER_TEMP/nc-deploy.json")
             echo "deploy attempt $attempt -> $code $(echo "$res" | head -c 200)"
             if [ "$code" -lt 400 ]; then break; fi
