@@ -58,7 +58,7 @@ jobs:
           OIDC=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://app.nexaclouds.online" | jq -r .value)
           res=""
           code=0
-          for attempt in $(seq 1 4); do
+          for attempt in $(seq 1 2); do
             OIDC=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://app.nexaclouds.online" | jq -r .value)
             code=$(curl -sS -o "$RUNNER_TEMP/nc-deploy.json" -w '%{http_code}' -X POST "https://app.nexaclouds.online/api/deploy/quiet-notes/server?image=1" -H "Authorization: Bearer $OIDC") || true
             res=$(cat "$RUNNER_TEMP/nc-deploy.json")
@@ -68,7 +68,7 @@ jobs:
               echo "::notice::Daily deploy quota is used up. The hourly schedule will retry automatically."
               exit 0
             fi
-            if [ "$attempt" -lt 4 ]; then sleep 120; fi
+            if [ "$attempt" -lt 2 ]; then sleep 180; fi
           done
           if [ -z "$(echo "$res" | jq -r '.deploymentId // empty')" ]; then
             echo "::error::NexaCloud refused the deploy ($code)"
