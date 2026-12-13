@@ -57,10 +57,28 @@ jobs:
           res=$(curl --fail-with-body -sS -X POST "https://app.nexaclouds.online/api/deploy/quiet-notes/server?image=1" -H "Authorization: Bearer $OIDC")
           id=$(echo "$res" | jq -r .deploymentId)
           echo "Sending the image to NexaCloud (deployment $id)"
+          echo "response keys: $(echo "$res" | jq -c 'keys')"
+          echo "upload host: $(echo "$res" | jq -r .uploadUrl | sed -E 's#(https?://[^/]+).*#\1#')"
           docker save nexacloud-app:build -o "$RUNNER_TEMP/image.tar"
+          echo "archive entries: $(tar -tf "$RUNNER_TEMP/image.tar" | head -5 | tr '\n' ' ')"
           gzip -1 -c "$RUNNER_TEMP/image.tar" > "$RUNNER_TEMP/image.tar.gz"
-          echo "Archive ready: $(du -h "$RUNNER_TEMP/image.tar.gz" | cut -f1)"
-          curl --fail-with-body -sS -X POST --data-binary @"$RUNNER_TEMP/image.tar.gz" "$(echo "$res" | jq -r .uploadUrl)" -H "x-nc-deployment: $id" -H "x-nc-ticket: $(echo "$res" | jq -r .ticket)" -H "x-nc-config: $CFG" -H "content-type: application/gzip"
+          printf 'hello' | gzip -1 > "$RUNNER_TEMP/tiny.gz"
+          echo "Archive ready: $(du -h "$RUNNER_TEMP/image.tar.gz" | cut -f1) / tiny $(du -h "$RUNNER_TEMP/tiny.gz" | cut -f1)"
+          for variant in tiny gz tar; do
+            OIDC=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://app.nexaclouds.online" | jq -r .value)
+            r2=$(curl -sS -X POST "https://app.nexaclouds.online/api/deploy/quiet-notes/server?image=1" -H "Authorization: Bearer $OIDC")
+            id2=$(echo "$r2" | jq -r .deploymentId); url2=$(echo "$r2" | jq -r .uploadUrl); tk2=$(echo "$r2" | jq -r .ticket)
+            case "$variant" in
+              tiny) src="$RUNNER_TEMP/tiny.gz"; ct="application/gzip" ;;
+              gz)   src="$RUNNER_TEMP/image.tar.gz"; ct="application/gzip" ;;
+              tar)  src="$RUNNER_TEMP/image.tar"; ct="application/x-tar" ;;
+            esac
+            code=$(curl -sS -o "$RUNNER_TEMP/up.json" -w '%{http_code}' -X POST --data-binary @"$src" "$url2" -H "x-nc-deployment: $id2" -H "x-nc-ticket: $tk2" -H "x-nc-config: $CFG" -H "content-type: $ct") || true
+            echo "VARIANT $variant status=$code body=$(head -c 200 "$RUNNER_TEMP/up.json")"
+            sleep 2
+          done
+          echo "diagnostic run complete"
+          exit 1
           echo
           for i in $(seq 1 60); do
             sleep 5
